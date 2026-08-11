@@ -40,6 +40,9 @@ O sistema baixa vídeos tanto de catálogos abertos quanto de plataformas que ne
 | [AnimeFire.io](https://animefire.io) | Suportado | |
 | [Aniture](https://aniture-pt.com.br) | Suportado | |
 | [SushiAnimes](https://sushianimes.com.br) | Suportado | |
+| [AnimesOnlineCC](https://animesonlinecc.to) | Suportado | |
+| [Anroll](https://anroll.plus) | Suportado | |
+| [Dattebane](https://dattebane.com) | Suportado | |
 | Outros portais web | Em expansão | |
 
 </td>

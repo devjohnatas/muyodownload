@@ -885,7 +885,7 @@ class MuyoDownloadApp(ctk.CTk):
         return
 
     action = self.ff_action_var.get()
-    self.btn_ff_start.configure(state='disabled', text='⏳ PROCESSANDO...')
+    self.btn_ff_start.configure(state='disabled', text=' PROCESSANDO...')
     
     self.ff_terminal.configure(state='normal')
     self.ff_terminal.delete('1.0', 'end')
@@ -921,7 +921,7 @@ class MuyoDownloadApp(ctk.CTk):
     except Exception as e:
         cb(f"Erro fatal na thread FFmpeg: {e}")
     finally:
-        self.after(0, lambda: self.btn_ff_start.configure(state='normal', text='INICIAR PROCESSAMENTO'))
+        self.after(0, lambda: self.btn_ff_start.configure(state='normal', text=' INICIAR PROCESSAMENTO'))
 
     info_upd = ctk.CTkFrame(upd_table, fg_color='transparent')
     info_upd.grid(row=0, column=0, sticky='w')
@@ -1110,7 +1110,7 @@ class MuyoDownloadApp(ctk.CTk):
       self._auto_connect_in_background()
 
     self.btn_search.configure(
-        text='⏳ Lendo...', state='disabled', fg_color='#444444'
+        text=' Lendo...', state='disabled', fg_color='#444444'
     )
     self.lbl_list_status.configure(
         text='🔍 Extraindo episódios do catálogo...',
@@ -1132,7 +1132,7 @@ class MuyoDownloadApp(ctk.CTk):
 
   def _render_catalog_items(self, result):
     self.btn_search.configure(
-        text='🔍 Buscar', state='normal', fg_color=self.c_orange_main
+        text=' Buscar', state='normal', fg_color=self.c_orange_main
     )
 
     if 'error' in result:
@@ -1222,13 +1222,13 @@ class MuyoDownloadApp(ctk.CTk):
     if self.is_downloading:
       self.btn_start_dl.configure(
           text=(
-              f'➕ ADICIONAR EM SEQUÊNCIA ({sel_count})'
+              f' ADICIONAR EM SEQUÊNCIA ({sel_count})'
           ),
           fg_color='#10B981',
       )
     else:
       self.btn_start_dl.configure(
-          text=f'🚀 INICIAR DOWNLOAD ({sel_count})',
+          text=f' INICIAR DOWNLOAD ({sel_count})',
           fg_color=self.c_orange_main,
       )
 

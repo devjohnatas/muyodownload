@@ -1,2 +1,2 @@
 # Este arquivo armazena a versão da compilação e pode ser sobrescrito pelo GitHub Actions em builds de release
-APP_BUILD_VERSION = "1.2.0"
+APP_BUILD_VERSION = "1.3.0"
