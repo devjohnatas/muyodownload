@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://github.com/devjohnatas/muyodownloader">
+  <a href="https://github.com/devjohnatas/muyodownload">
     <img alt="Muyo Download Logo" width="180" src="assets/MuyoLogo.png">
   </a>
 
@@ -7,10 +7,10 @@
   <p><strong>Gerenciador de Downloads para Animes, Séries e Filmes</strong><br/>Extraia temporadas inteiras, organize seus vídeos por pastas e faça downloads em sequência de forma automatizada.</p>
 
   <p>
-    <a href="https://github.com/devjohnatas/muyodownloader/releases/latest"><img src="https://img.shields.io/github/v/release/devjohnatas/muyodownloader?label=release&color=F97316&style=flat-square" alt="Latest Release"></a>
-    <a href="https://github.com/devjohnatas/muyodownloader/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/devjohnatas/muyodownloader/build.yml?label=build&color=10B981&style=flat-square" alt="Build Workflow"></a>
-    <a href="https://github.com/devjohnatas/muyodownloader/releases"><img src="https://img.shields.io/github/downloads/devjohnatas/muyodownloader/total?color=FB923C&style=flat-square" alt="Downloads"></a>
-    <a href="https://github.com/devjohnatas/muyodownloader/blob/main/LICENSE"><img src="https://img.shields.io/github/license/devjohnatas/muyodownloader?color=9333EA&style=flat-square" alt="License"></a>
+    <a href="https://github.com/devjohnatas/muyodownload/releases/latest"><img src="https://img.shields.io/github/v/release/devjohnatas/muyodownload?label=release&color=F97316&style=flat-square" alt="Latest Release"></a>
+    <a href="https://github.com/devjohnatas/muyodownload/actions/workflows/build.yml"><img src="https://img.shields.io/github/actions/workflow/status/devjohnatas/muyodownload/build.yml?label=build&color=10B981&style=flat-square" alt="Build Workflow"></a>
+    <a href="https://github.com/devjohnatas/muyodownload/releases"><img src="https://img.shields.io/github/downloads/devjohnatas/muyodownload/total?color=FB923C&style=flat-square" alt="Downloads"></a>
+    <a href="https://github.com/devjohnatas/muyodownload/blob/main/LICENSE"><img src="https://img.shields.io/github/license/devjohnatas/muyodownload?color=9333EA&style=flat-square" alt="License"></a>
   </p>
 </div>
 
@@ -77,7 +77,7 @@ O sistema baixa vídeos tanto de catálogos abertos quanto de plataformas que ne
 ## Como Utilizar
 
 ### Versão Executável (.exe)
-1. Baixe o pacote compactado mais recente na aba de [Releases do GitHub](https://github.com/devjohnatas/muyodownloader/releases/latest).
+1. Baixe o pacote compactado mais recente na aba de [Releases do GitHub](https://github.com/devjohnatas/muyodownload/releases/latest).
 2. Extraia o arquivo para a pasta de sua preferência.
 3. Dê um duplo clique em `MuyoDownload.exe` para abrir o aplicativo pronto para uso.
 
@@ -86,8 +86,8 @@ O sistema baixa vídeos tanto de catálogos abertos quanto de plataformas que ne
 ### Versão via Código-Fonte (Python 3.10+)
 1. Clone o repositório e acesse o diretório:
    ```bash
-   git clone https://github.com/devjohnatas/muyodownloader.git
-   cd muyodownloader
+   git clone https://github.com/devjohnatas/muyodownload.git
+   cd muyodownload
    ```
 2. Crie e ative seu ambiente virtual (opcional):
    ```powershell

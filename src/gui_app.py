@@ -735,6 +735,37 @@ class MuyoDownloadApp(ctk.CTk):
     upd_table.pack(fill='x', padx=18, pady=(0, 10))
     upd_table.grid_columnconfigure(0, weight=1)
 
+    info_upd = ctk.CTkFrame(upd_table, fg_color='transparent')
+    info_upd.grid(row=0, column=0, sticky='w')
+    ctk.CTkLabel(
+        info_upd,
+        text='Atualização do Sistema',
+        font=ctk.CTkFont('Segoe UI', size=13, weight='bold'),
+        text_color=self.c_orange_main,
+    ).pack(anchor='w')
+    self.lbl_upd_status = ctk.CTkLabel(
+        info_upd,
+        text=f'Versão Atual: v{updater.APP_VERSION}',
+        font=ctk.CTkFont('Segoe UI', size=11),
+        text_color='#888888',
+    )
+    self.lbl_upd_status.pack(anchor='w')
+
+    self.btn_check_upd = ctk.CTkButton(
+        upd_table,
+        text=' Buscar Atualização',
+        image=self._get_icon('download', size_tuple=(18, 18)),
+        compound='left',
+        font=ctk.CTkFont('Segoe UI', size=12, weight='bold'),
+        height=32,
+        width=160,
+        fg_color='#2A2A2E',
+        hover_color='#36363B',
+        text_color='#DDDDDD',
+        command=lambda: threading.Thread(target=self._manual_update_check, daemon=True).start(),
+    )
+    self.btn_check_upd.grid(row=0, column=1, sticky='e')
+
   # -------------------------------------------------------------------------
   # TELA 3: ABA FERRAMENTAS FFMPEG
   # -------------------------------------------------------------------------
@@ -923,34 +954,6 @@ class MuyoDownloadApp(ctk.CTk):
     finally:
         self.after(0, lambda: self.btn_ff_start.configure(state='normal', text=' INICIAR PROCESSAMENTO'))
 
-    info_upd = ctk.CTkFrame(upd_table, fg_color='transparent')
-    info_upd.grid(row=0, column=0, sticky='w')
-    ctk.CTkLabel(
-        info_upd,
-        text='Atualização do Sistema',
-        font=ctk.CTkFont('Segoe UI', size=13, weight='bold'),
-        text_color=self.c_orange_main,
-    ).pack(anchor='w')
-    self.lbl_upd_status = ctk.CTkLabel(
-        info_upd,
-        text=f'Versão Atual: v{updater.APP_VERSION}',
-        font=ctk.CTkFont('Segoe UI', size=11),
-        text_color='#888888',
-    )
-    self.lbl_upd_status.pack(anchor='w')
-
-    self.btn_check_upd = ctk.CTkButton(
-        upd_table,
-        text='🔄 Buscar Atualização',
-        font=ctk.CTkFont('Segoe UI', size=12, weight='bold'),
-        height=32,
-        width=160,
-        fg_color='#2A2A2E',
-        hover_color='#36363B',
-        text_color='#DDDDDD',
-        command=lambda: threading.Thread(target=self._manual_update_check, daemon=True).start(),
-    )
-    self.btn_check_upd.grid(row=0, column=1, sticky='e')
 
   def _cfg_browse_folder(self):
     chosen = filedialog.askdirectory(title='Selecione a Pasta Raiz Padrão')
