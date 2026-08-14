@@ -50,3 +50,5 @@ Downloads*/
 *.swo
 *~
 .DS_Store
+
+release_*.md
