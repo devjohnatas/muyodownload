@@ -1,6 +1,8 @@
 import json
 import os
 import re
+import subprocess
+import sys
 import threading
 import requests
 
@@ -33,6 +35,7 @@ class AuthManager:
         'Accept-Language': 'pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7',
     })
     self.is_authenticated = False
+    self.last_error = ''
     self._login_lock = threading.Lock()
 
     if cookies_path:
@@ -123,7 +126,10 @@ class AuthManager:
       return False
     try:
       resp = self.session.get(self.base_url, timeout=12)
-      if resp.status_code == 200 and self._is_logged_in_html(resp.text):
+      if resp.status_code == 200 and (
+          resp.headers.get('x-ips-loggedin') == '1'
+          or self._is_logged_in_html(resp.text)
+      ):
         self.is_authenticated = True
         return True
     except Exception as e:
@@ -146,10 +152,39 @@ class AuthManager:
     """Garante login (reaproveita sessão salva ou abre navegador se necessário)."""
     return self.ensure_authenticated(allow_interactive=True)
 
+  @staticmethod
+  def _launch_browser(p):
+    """Tenta abrir Chrome/Edge já instalados no Windows antes de usar o Chromium do Playwright."""
+    last_err = None
+    for kwargs in (
+        {'headless': False, 'channel': 'chrome'},
+        {'headless': False, 'channel': 'msedge'},
+        {'headless': False},
+    ):
+      try:
+        return p.chromium.launch(**kwargs)
+      except Exception as e:
+        last_err = e
+
+    # Último recurso: baixa o Chromium do Playwright automaticamente e tenta de novo
+    try:
+      flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+      subprocess.run(
+          [sys.executable, '-m', 'playwright', 'install', 'chromium'],
+          check=False,
+          capture_output=True,
+          creationflags=flags,
+      )
+      return p.chromium.launch(headless=False)
+    except Exception as e:
+      raise last_err or e
+
   def _interactive_login(self) -> bool:
     """Realiza o login abrindo um navegador visível para contornar o Captcha do Encontrei."""
+    self.last_error = ''
     if not self.email or not self.password:
-      print('Login não realizado: E-mail ou senha não foram preenchidos pelo usuário nas Configurações.')
+      self.last_error = 'E-mail ou senha não foram preenchidos nas Configurações.'
+      print(f'Login não realizado: {self.last_error}')
       self.is_authenticated = False
       return False
 
@@ -160,10 +195,10 @@ class AuthManager:
       print('Iniciando navegador em janela para verificação de Captcha...')
 
       with sync_playwright() as p:
-          browser = p.chromium.launch(headless=False)
+          browser = self._launch_browser(p)
           context = browser.new_context()
           page = context.new_page()
-          page.goto(login_url)
+          page.goto(login_url, timeout=30000)
 
           try:
               page.fill('input[name="auth"]', self.email, timeout=5000)
@@ -174,12 +209,20 @@ class AuthManager:
           print('Aguardando usuário fazer login e resolver Captcha...')
 
           logged_in = False
+          closed_by_user = False
           for _ in range(120):  # Espera até 2 minutos
               if page.is_closed():
+                  closed_by_user = True
                   break
               try:
-                  content = page.content()
-                  if self._is_logged_in_html(content):
+                  pw_cookies = context.cookies()
+                  has_member_cookie = any(
+                      c.get('name') == 'ips4_member_id'
+                      and str(c.get('value', '')).isdigit()
+                      and int(c.get('value', '0')) > 0
+                      for c in pw_cookies
+                  )
+                  if has_member_cookie or self._is_logged_in_html(page.content()):
                       logged_in = True
                       break
               except Exception:
@@ -197,6 +240,11 @@ class AuthManager:
               return True
           else:
               self.is_authenticated = False
+              self.last_error = (
+                  'Janela de login fechada antes de concluir o acesso.'
+                  if closed_by_user
+                  else 'Tempo limite de login excedido (2 minutos).'
+              )
               try:
                   browser.close()
               except Exception:
@@ -204,6 +252,7 @@ class AuthManager:
               return False
 
     except Exception as e:
+      self.last_error = f'Erro ao abrir navegador de login: {e}'
       print(f'Erro durante tentativa de login com Playwright: {e}')
       self.is_authenticated = False
       return False

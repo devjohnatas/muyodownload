@@ -1148,10 +1148,11 @@ class MuyoDownloadApp(ctk.CTk):
           ),
       )
       if not self.auth.ensure_authenticated(allow_interactive=True):
+        err_detail = self.auth.last_error or 'Login no Encontrei.me não foi concluído ou foi cancelado.'
         self.after(
             0,
             self._render_catalog_items,
-            {'error': 'Login no Encontrei.me não foi concluído ou foi cancelado.'},
+            {'error': err_detail},
         )
         return
       self.after(
