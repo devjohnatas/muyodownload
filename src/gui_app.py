@@ -970,8 +970,14 @@ class MuyoDownloadApp(ctk.CTk):
     }
     ok = self.config_mgr.save_config(new_data)
     if ok:
+      creds_changed = (
+          new_data['email'] != self.auth.email
+          or new_data['password'] != self.auth.password
+      )
       self.auth.email = new_data['email']
       self.auth.password = new_data['password']
+      if creds_changed:
+        self.auth.clear_cookies()
       self.combo_lang.set(new_data['default_lang'])
       folder_disp = os.path.basename(new_data['default_folder']) or new_data['default_folder']
       if len(folder_disp) > 16:
@@ -981,7 +987,6 @@ class MuyoDownloadApp(ctk.CTk):
           text='✔️ Salvo com sucesso!', text_color=self.c_green
       )
       self.after(4000, lambda: self.lbl_cfg_feedback.configure(text=''))
-      self.after(200, self._auto_connect_in_background)
     else:
       self.show_notification('Erro', 'Falha ao gravar arquivo de configuração.', type='error')
 
@@ -1068,11 +1073,12 @@ class MuyoDownloadApp(ctk.CTk):
   # CONEXÃO INTERNET SILENCIOSA & PESQUISA DE OBRAS
   # -------------------------------------------------------------------------
   def _auto_connect_in_background(self):
+    # Valida silenciosamente os cookies salvos em disco sem abrir navegador
     if self.auth.email and self.auth.password:
       threading.Thread(target=self._do_auth, daemon=True).start()
 
   def _do_auth(self):
-    self.auth.login()
+    self.auth.check_session()
 
   def browse_output_folder(self):
     cur_dir = self.config_mgr.get(
@@ -1098,19 +1104,19 @@ class MuyoDownloadApp(ctk.CTk):
       )
       return
 
-    if 'encontrei.info' in url.lower() and (not self.auth.email or not self.auth.password):
+    is_encontrei = (
+        'encontrei.info' in url.lower() or 'encontrei.me' in url.lower()
+    )
+    if is_encontrei and (not self.auth.email or not self.auth.password):
       self.show_notification(
           'Login Necessário',
-          'O site Encontrei.info é exclusivo para membros e exige login.\n\nAcesse a aba "Configurações", preencha seu E-mail/Senha e clique em "Salvar"!',
+          'O site Encontrei.me é exclusivo para membros e exige login.\n\nAcesse a aba "Configurações", preencha seu E-mail/Senha e clique em "Salvar"!',
           type='warning',
           duration_ms=6000
       )
       self.select_tab('config')
       self.cfg_email.focus_set()
       return
-
-    if not self.auth.is_authenticated and self.auth.email and self.auth.password:
-      self._auto_connect_in_background()
 
     self.btn_search.configure(
         text=' Lendo...', state='disabled', fg_color='#444444'
@@ -1130,6 +1136,32 @@ class MuyoDownloadApp(ctk.CTk):
     ).start()
 
   def _async_parse_catalog(self, url):
+    is_encontrei = (
+        'encontrei.info' in url.lower() or 'encontrei.me' in url.lower()
+    )
+    if is_encontrei and not self.auth.is_authenticated:
+      self.after(
+          0,
+          lambda: self.lbl_list_status.configure(
+              text='🔐 Verificando sessão do Encontrei.me...',
+              text_color=self.c_orange_main,
+          ),
+      )
+      if not self.auth.ensure_authenticated(allow_interactive=True):
+        self.after(
+            0,
+            self._render_catalog_items,
+            {'error': 'Login no Encontrei.me não foi concluído ou foi cancelado.'},
+        )
+        return
+      self.after(
+          0,
+          lambda: self.lbl_list_status.configure(
+              text='🔍 Extraindo episódios do catálogo...',
+              text_color=self.c_orange_main,
+          ),
+      )
+
     result = self.parser.parse_url(url)
     self.after(0, self._render_catalog_items, result)
 

@@ -101,7 +101,7 @@ class EncontreiScraper(BaseScraper):
                         available_seasons.add(season)
 
             if is_series and video_id:
-                api_base = 'https://encontrei.info/index.php?app=videobox&module=video&controller=view&do=episodesList'
+                api_base = 'https://encontrei.me/index.php?app=videobox&module=video&controller=view&do=episodesList'
                 headers = {
                     'X-Requested-With': 'XMLHttpRequest',
                     'Accept': 'application/json',
@@ -187,7 +187,7 @@ class EncontreiScraper(BaseScraper):
                 return None
 
             api_url = (
-                "https://encontrei.info/index.php?app=videobox&module=video&controller=view&do=playerData&id="
+                "https://encontrei.me/index.php?app=videobox&module=video&controller=view&do=playerData&id="
                 + ep_id
             )
             headers = {
@@ -262,7 +262,7 @@ class EncontreiScraper(BaseScraper):
         text = res.text
 
         matches = re.findall(
-            r"https?://(?:www\.)?(?:mixdrop\.(?:top|co|to|sx|ag|ch|gl|pw)|mixdrp\.co)/(?:e|f)/[a-zA-Z0-9_-]+",
+            r"https?://(?:www\.)?(?:mixdrop\.(?:top|co|to|sx|ag|ch|gl|pw|club|ps)|mixdrp\.co|mxdrop\.(?:click|to|top|co))/(?:e|f)/[a-zA-Z0-9_-]+",
             text,
             re.IGNORECASE,
         )
