@@ -1202,6 +1202,12 @@ class MuyoDownloadApp(ctk.CTk):
       ]
       self.combo_seasons.configure(values=combo_vals)
       self.combo_seasons.set('Todas as Temporadas')
+    elif result.get('type') == 'movie_list':
+      page = result.get('page', 1)
+      last_page = result.get('last_page', 1)
+      label = f'Página {page}/{last_page} ({len(items)} filmes)'
+      self.combo_seasons.configure(values=[label])
+      self.combo_seasons.set(label)
     else:
       self.combo_seasons.configure(values=['Filme Único'])
       self.combo_seasons.set('Filme Único')
@@ -1297,7 +1303,12 @@ class MuyoDownloadApp(ctk.CTk):
       )
 
   def filter_by_season(self, season_choice: str):
-    if 'Todas' in season_choice or 'Filme' in season_choice:
+    if (
+        'Todas' in season_choice
+        or 'Filme' in season_choice
+        or 'Página' in season_choice
+        or 'filmes' in season_choice.lower()
+    ):
       self.select_all_items()
       return
     try:

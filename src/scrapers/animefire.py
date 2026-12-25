@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlparse
 import requests
 from .base import BaseScraper
 from src.ffmpeg_engine import get_ffmpeg_path
@@ -27,16 +27,103 @@ class AnimeFireScraper(BaseScraper):
     def can_handle(cls, url: str) -> bool:
         return "animefire" in url.lower()
 
+    def _parse_movies_listing(self, url: str, session) -> dict:
+        try:
+            parsed = urlparse(url)
+            api_url = "https://api.animefire.one/animes/filmes"
+            if parsed.query:
+                api_url = f"{api_url}?{parsed.query}"
+
+            resp = session.get(api_url, headers=self._HEADERS, timeout=20)
+            if resp.status_code != 200:
+                return {
+                    "error": (
+                        "Falha na API de filmes do AnimeFire"
+                        f" (Status {resp.status_code})"
+                    )
+                }
+
+            payload = resp.json()
+            movies_data = payload.get("data", [])
+            meta = payload.get("meta", {})
+            current_page = meta.get("current_page", 1)
+            last_page = meta.get("last_page", 1)
+
+            if not movies_data:
+                return {
+                    "error": (
+                        "Nenhum filme encontrado nesta página do AnimeFire"
+                        f" (Página {current_page}/{last_page})."
+                    )
+                }
+
+            page_num = int(current_page) if str(current_page).isdigit() else 1
+            final_items = []
+            for idx, movie in enumerate(movies_data, start=1):
+                movie_id = movie.get("id")
+                if not movie_id:
+                    continue
+
+                titles = movie.get("titles") or {}
+                clean_title = (
+                    titles.get("BR")
+                    or titles.get("US")
+                    or titles.get("JP")
+                    or "Filme Sem Nome"
+                )
+                audio_label = movie.get("audio") or "Legendado"
+
+                final_items.append({
+                    "type": "movie",
+                    "anime_id": movie_id,
+                    "season": page_num,
+                    "episode": idx,
+                    "title": clean_title,
+                    "url": f"https://animefire.one/anime/{movie_id}",
+                    "display_text": f"🎬 {idx:02d}. {clean_title} ({audio_label})",
+                    "site": "animefire",
+                    "lang": "Variado",
+                    "audio_available": audio_label,
+                })
+
+            if not final_items:
+                return {
+                    "error": (
+                        "Nenhum filme válido encontrado nesta página do AnimeFire"
+                        f" (Página {current_page}/{last_page})."
+                    )
+                }
+
+            return {
+                "type": "movie_list",
+                "title": f"AnimeFire - Filmes (Página {current_page}/{last_page})",
+                "page": current_page,
+                "last_page": last_page,
+                "total_episodes": len(final_items),
+                "items": final_items,
+                "site": "animefire",
+            }
+        except Exception as e:
+            return {"error": f"Erro ao listar filmes do AnimeFire: {e}"}
+
     def parse_catalog(self, url: str, session) -> dict:
         try:
             url = url.strip()
+            if not url.startswith("http"):
+                url = "https://" + url
+
+            parsed = urlparse(url)
+            if parsed.path.rstrip("/").lower() == "/animes/filmes":
+                return self._parse_movies_listing(url, session)
+
             # Handle new format: https://animefire.one/anime/<id>
             match = re.search(r"/anime/([^/?#]+)", url)
             if not match:
                 return {
                     "error": (
                         "URL do AnimeFire inválida. O formato esperado é"
-                        " https://animefire.one/anime/<id>"
+                        " https://animefire.one/anime/<id> ou"
+                        " https://animefire.one/animes/filmes?page=<n>"
                     )
                 }
 
@@ -367,31 +454,20 @@ class AnimeFireScraper(BaseScraper):
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
-    def download_item(
+    def _download_episode_stream(
         self,
-        item_data: dict,
-        base_folder: str,
+        ep_id: str,
+        item_title: str,
         preferred_lang: str,
+        target_filepath_fn,
         downloader_engine,
-    ) -> bool:
-        downloader_engine._is_cancelled = False
-        ep_url = item_data.get("url", "")
-        item_title = item_data.get("display_text", "Vídeo")
-        actual_lang = preferred_lang or item_data.get("lang", "Legendado")
-
+    ) -> tuple:
+        actual_lang = preferred_lang or "Legendado"
         downloader_engine.status_cb(
             f"🔍 [AnimeFire] Coletando stream na API para: {item_title}"
             f" [{actual_lang}]"
         )
 
-        match = re.search(r"/video/([^/?#]+)", ep_url)
-        if not match:
-            err = "[AnimeFire] URL do episódio inválida."
-            downloader_engine.status_cb(f"❌ {err}")
-            downloader_engine.complete_cb("", False, err)
-            return False
-
-        ep_id = match.group(1)
         api_ep_url = f"https://api.animefire.one/episode/{ep_id}"
 
         chosen_stream = None
@@ -409,8 +485,7 @@ class AnimeFireScraper(BaseScraper):
         if not chosen_stream or not chosen_stream.get("url"):
             err = f"Não foi possível extrair a URL de stream para [{item_title}]."
             downloader_engine.status_cb(f"❌ {err}")
-            downloader_engine.complete_cb("", False, err)
-            return False
+            return False, "", err
 
         stream_url = chosen_stream["url"]
         chosen_audio = str(chosen_stream.get("audio", "")).lower()
@@ -419,27 +494,7 @@ class AnimeFireScraper(BaseScraper):
         elif "leg" in chosen_audio:
             actual_lang = "Legendado"
 
-        series_title = item_data.get(
-            "series_title", item_data.get("title", "Obra")
-        )
-        season_num = item_data.get("season", 1)
-        ep_num = item_data.get("episode", 1)
-
-        if item_data.get("type") == "episode" or "series_title" in item_data:
-            target_filepath = downloader_engine.namer.get_series_filepath(
-                base_folder=base_folder,
-                series_title=series_title,
-                season_num=season_num,
-                episode_num=ep_num,
-                episode_title=item_data.get("title", ""),
-                language=actual_lang,
-            )
-        else:
-            target_filepath = downloader_engine.namer.get_movie_filepath(
-                base_folder=base_folder,
-                movie_title=item_data.get("title", series_title),
-                language=actual_lang,
-            )
+        target_filepath = target_filepath_fn(actual_lang)
 
         # Detecta se o stream é playlist HLS (.m3u8 / #EXTM3U disfarçado de .jpg) ou MP4 direto
         is_hls = False
@@ -471,8 +526,7 @@ class AnimeFireScraper(BaseScraper):
             )
 
         if success:
-            downloader_engine.complete_cb(target_filepath, True, "")
-            return True
+            return True, target_filepath, ""
 
         if downloader_engine._is_cancelled:
             err = "Download cancelado."
@@ -480,5 +534,187 @@ class AnimeFireScraper(BaseScraper):
         else:
             err = f"Falha no download para [{item_title}]."
             downloader_engine.status_cb(f"❌ {err}")
-        downloader_engine.complete_cb("", False, err)
+        return False, "", err
+
+    def download_item(
+        self,
+        item_data: dict,
+        base_folder: str,
+        preferred_lang: str,
+        downloader_engine,
+    ) -> bool:
+        downloader_engine._is_cancelled = False
+        ep_url = item_data.get("url", "")
+        item_title = item_data.get("display_text", "Vídeo")
+
+        # Caso A: episódio individual (/video/<id>)
+        match_video = re.search(r"/video/([^/?#]+)", ep_url)
+        if match_video:
+            ep_id = match_video.group(1)
+            series_title = item_data.get(
+                "series_title", item_data.get("title", "Obra")
+            )
+            season_num = item_data.get("season", 1)
+            ep_num = item_data.get("episode", 1)
+
+            def _resolve_target(actual_lang: str) -> str:
+                if item_data.get("type") == "episode" or "series_title" in item_data:
+                    return downloader_engine.namer.get_series_filepath(
+                        base_folder=base_folder,
+                        series_title=series_title,
+                        season_num=season_num,
+                        episode_num=ep_num,
+                        episode_title=item_data.get("title", ""),
+                        language=actual_lang,
+                    )
+                return downloader_engine.namer.get_movie_filepath(
+                    base_folder=base_folder,
+                    movie_title=item_data.get("title", series_title),
+                    language=actual_lang,
+                )
+
+            success, target_filepath, err = self._download_episode_stream(
+                ep_id, item_title, preferred_lang, _resolve_target, downloader_engine
+            )
+            if success:
+                downloader_engine.complete_cb(target_filepath, True, "")
+                return True
+            downloader_engine.complete_cb("", False, err)
+            return False
+
+        # Caso B: filme vindo da listagem /animes/filmes (/anime/<id> ou anime_id)
+        match_anime = re.search(r"/anime/([^/?#]+)", ep_url)
+        anime_id = match_anime.group(1) if match_anime else item_data.get("anime_id")
+        if not anime_id:
+            err = "[AnimeFire] URL do episódio inválida."
+            downloader_engine.status_cb(f"❌ {err}")
+            downloader_engine.complete_cb("", False, err)
+            return False
+
+        downloader_engine.status_cb(
+            f"🔍 [AnimeFire] Buscando vídeo do filme: {item_title}..."
+        )
+        api_anime_url = f"https://api.animefire.one/anime/{anime_id}"
+        try:
+            resp = downloader_engine.session.get(
+                api_anime_url, headers=self._HEADERS, timeout=20
+            )
+            if resp.status_code != 200:
+                err = (
+                    f"[AnimeFire] Falha ao consultar filme [{item_title}]"
+                    f" (Status {resp.status_code})."
+                )
+                downloader_engine.status_cb(f"❌ {err}")
+                downloader_engine.complete_cb("", False, err)
+                return False
+            data = resp.json().get("data", {})
+        except Exception as e:
+            err = f"[AnimeFire] Erro ao consultar filme [{item_title}]: {e}"
+            downloader_engine.status_cb(f"❌ {err}")
+            downloader_engine.complete_cb("", False, err)
+            return False
+
+        episodes = [ep for ep in data.get("episodes", []) if ep.get("id")]
+        if not episodes:
+            err = f"Nenhum vídeo encontrado para o filme [{item_title}]."
+            downloader_engine.status_cb(f"❌ {err}")
+            downloader_engine.complete_cb("", False, err)
+            return False
+
+        movie_title = item_data.get("title")
+        if not movie_title:
+            titles = (data.get("hero") or {}).get("titles") or {}
+            movie_title = (
+                titles.get("BR")
+                or titles.get("US")
+                or titles.get("JP")
+                or item_title
+            )
+
+        if len(episodes) == 1:
+            ep_id = episodes[0]["id"]
+            success, target_filepath, err = self._download_episode_stream(
+                ep_id,
+                item_title,
+                preferred_lang,
+                lambda actual_lang: downloader_engine.namer.get_movie_filepath(
+                    base_folder=base_folder,
+                    movie_title=movie_title,
+                    language=actual_lang,
+                ),
+                downloader_engine,
+            )
+            if success:
+                downloader_engine.complete_cb(target_filepath, True, "")
+                return True
+            downloader_engine.complete_cb("", False, err)
+            return False
+
+        # Filme/OVA dividido em múltiplas partes
+        def _ep_sort_key(ep_obj):
+            raw_s = ep_obj.get("season", 1)
+            try:
+                s_val = int(raw_s)
+            except (ValueError, TypeError):
+                s_val = 1
+            raw_n = ep_obj.get("number", 1)
+            try:
+                n_val = float(raw_n)
+            except (ValueError, TypeError):
+                n_val = 1.0
+            return (s_val, n_val)
+
+        episodes.sort(key=_ep_sort_key)
+        all_ok = True
+        last_filepath = ""
+        last_err = ""
+
+        for idx, ep in enumerate(episodes, start=1):
+            if downloader_engine._is_cancelled:
+                all_ok = False
+                last_err = "Download cancelado."
+                break
+
+            ep_id = ep["id"]
+            raw_s = ep.get("season", 1)
+            try:
+                s_num = int(raw_s)
+            except (ValueError, TypeError):
+                s_num = 1
+
+            raw_n = ep.get("number", idx)
+            try:
+                n_float = float(raw_n)
+                ep_num = int(n_float) if n_float.is_integer() else n_float
+            except (ValueError, TypeError):
+                ep_num = idx
+
+            part_title = ep.get("title") or f"Parte {idx:02d}"
+            part_display = f"{movie_title} - Parte {idx}/{len(episodes)}"
+
+            def _resolve_part(actual_lang: str, _s=s_num, _e=ep_num, _t=part_title) -> str:
+                return downloader_engine.namer.get_series_filepath(
+                    base_folder=base_folder,
+                    series_title=movie_title,
+                    season_num=_s,
+                    episode_num=_e,
+                    episode_title=_t,
+                    language=actual_lang,
+                )
+
+            ok, target_filepath, err = self._download_episode_stream(
+                ep_id, part_display, preferred_lang, _resolve_part, downloader_engine
+            )
+            if ok:
+                last_filepath = target_filepath
+            else:
+                all_ok = False
+                last_err = err
+                if downloader_engine._is_cancelled:
+                    break
+
+        if all_ok:
+            downloader_engine.complete_cb(last_filepath, True, "")
+            return True
+        downloader_engine.complete_cb("", False, last_err)
         return False
